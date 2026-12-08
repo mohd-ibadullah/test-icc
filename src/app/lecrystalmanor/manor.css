@@ -1,0 +1,25 @@
+/* Le Crystal Manor palette: a current warm-neutral look (cloud cream, mocha, cocoa, soft champagne),
+   matched to the hall's white linens and blush florals. Variable names are kept so every section follows. */
+.manor {
+  --m-ivory: #f6f1eb; /* cloud cream page */
+  --m-pearl: #fffdfa; /* cards */
+  --m-blush: #efe2d8; /* soft sand-rose tint */
+  --m-rose: #a47864; /* mocha accent */
+  --m-rose-deep: #6f4a3b; /* deep mocha for text accents and buttons */
+  --m-gold: #c2a37a; /* soft champagne */
+  --m-gold-soft: #eadcc4;
+  --m-plum: #2f2420; /* cocoa (dark tone) */
+  --m-plum-2: #43342d;
+  --m-ink: #2a211d;
+  --m-muted: #77675e;
+  --m-line: #e8ddd3;
+  background: var(--m-ivory);
+  color: var(--m-ink);
+}
+.manor .font-display {
+  font-family: var(--font-manor-display), Georgia, serif;
+  letter-spacing: -0.01em;
+}
+.manor :focus-visible {
+  outline-color: var(--m-rose-deep);
+}

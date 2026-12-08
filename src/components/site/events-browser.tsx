@@ -1,0 +1,201 @@
+"use client"
+
+import { useMemo, useState } from "react"
+import { useSearchParams } from "next/navigation"
+import { Search, X, ChevronDown } from "lucide-react"
+
+import { EVENT_CATEGORIES, events, type EventCategory, type MasjidEvent } from "@/lib/events-data"
+import { BlurFade } from "@/components/ui/blur-fade"
+import { cn } from "@/lib/utils"
+import { EventCard } from "./event-card"
+
+const PREVIEW = 6
+
+/** Every event on the source site is tagged "Cary Masjid"; that filter means events with no other group. */
+function matches(e: MasjidEvent, cat: EventCategory | "all") {
+  if (cat === "all") return true
+  if (cat === "masjid") return e.categories.length === 1 && e.categories[0] === "masjid"
+  return e.categories.includes(cat)
+}
+
+export function EventsBrowser() {
+  const param = useSearchParams().get("category")
+  const initialCategory: EventCategory | "all" = EVENT_CATEGORIES.some((c) => c.id === param) ? (param as EventCategory) : "all"
+  const [cat, setCat] = useState<EventCategory | "all">(initialCategory)
+  const [q, setQ] = useState("")
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({})
+  // Only the latest year is open at first, so older flyers load only when a visitor opens that year.
+  const [yearsOpen, setYearsOpen] = useState<Record<string, boolean>>({})
+
+  const filtered = useMemo(() => {
+    const s = q.trim().toLowerCase()
+    return events.filter(
+      (e) =>
+        matches(e, cat) &&
+        (!s || e.title.toLowerCase().includes(s) || e.excerpt.toLowerCase().includes(s))
+    )
+  }, [cat, q])
+
+  const { current, upcoming, byYear } = useMemo(() => {
+    const current: MasjidEvent[] = []
+    const upcoming: MasjidEvent[] = []
+    const past: MasjidEvent[] = []
+    for (const e of filtered) {
+      past.push(e)
+    }
+    upcoming.sort((a, b) => (a.start < b.start ? -1 : 1))
+    const byYear = new Map<string, MasjidEvent[]>()
+    for (const e of past) {
+      const y = e.start.slice(0, 4)
+      byYear.set(y, [...(byYear.get(y) ?? []), e])
+    }
+    return { current, upcoming, byYear: [...byYear.entries()] }
+  }, [filtered])
+
+  const counts = useMemo(() => {
+    const c: Record<string, number> = { all: events.length }
+    for (const k of EVENT_CATEGORIES) c[k.id] = events.filter((e) => matches(e, k.id)).length
+    return c
+  }, [])
+
+  return (
+    <div>
+      {/* Filters */}
+      <div className="z-30 -mx-[clamp(16px,3.2vw,56px)] mb-8 border-b border-line/80 bg-background/90 px-[clamp(16px,3.2vw,56px)] py-3 backdrop-blur-md lg:sticky lg:top-0">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div role="group" aria-label="Filter by category" className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none]">
+            {[{ id: "all" as const, label: "All events" }, ...EVENT_CATEGORIES.map((k) => (k.id === "masjid" ? { ...k, label: "Masjid & community" } : k))].map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                aria-pressed={cat === c.id}
+                onClick={() => setCat(c.id)}
+                className={cn(
+                  "inline-flex min-h-10 shrink-0 items-center gap-2 rounded-full border px-3.5 text-[0.88rem] font-semibold transition-colors",
+                  cat === c.id ? "border-foreground bg-foreground text-white" : "bg-white hover:border-[#B9C6C0]"
+                )}
+              >
+                {c.label}
+                <span className={cn("rounded-full px-1.5 text-[0.72rem]", cat === c.id ? "bg-white/20" : "bg-muted text-soft")}>
+                  {counts[c.id] ?? 0}
+                </span>
+              </button>
+            ))}
+          </div>
+          <div className="relative w-full lg:w-[320px]">
+            <label htmlFor="event-search" className="sr-only">
+              Search events
+            </label>
+            <Search aria-hidden className="pointer-events-none absolute top-1/2 left-3.5 size-[18px] -translate-y-1/2 text-soft" />
+            <input
+              id="event-search"
+              type="search"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Search events, speakers, programs"
+              className="h-11 w-full rounded-xl border border-input bg-white pr-10 pl-10 text-[0.95rem] outline-none focus:border-primary focus:shadow-[0_0_0_4px_rgba(11,107,88,.14)]"
+            />
+            {q && (
+              <button
+                type="button"
+                onClick={() => setQ("")}
+                aria-label="Clear search"
+                className="absolute top-1/2 right-2 grid size-8 -translate-y-1/2 place-items-center rounded-lg text-soft hover:bg-muted"
+              >
+                <X className="size-4" />
+              </button>
+            )}
+          </div>
+        </div>
+        {byYear.length > 1 && (
+          <nav aria-label="Jump to year" className="mt-2.5 flex flex-wrap items-center gap-x-1 gap-y-1 text-[0.85rem]">
+            <span className="mr-1 text-soft">Jump to</span>
+            {byYear.map(([y]) => (
+              <a key={y} href={`#year-${y}`} className="rounded-lg px-2 py-1 font-semibold hover:bg-muted">
+                {y}
+              </a>
+            ))}
+          </nav>
+        )}
+      </div>
+
+      <p aria-live="polite" className="sr-only">
+        {filtered.length} events shown
+      </p>
+
+      {filtered.length === 0 && (
+        <div className="rounded-3xl border bg-card p-10 text-center">
+          <p className="text-lg font-bold">No events match your search.</p>
+          <button type="button" onClick={() => { setQ(""); setCat("all") }} className="mt-3 font-semibold text-primary underline-offset-4 hover:underline">
+            Show all events
+          </button>
+        </div>
+      )}
+
+      {current.length + upcoming.length > 0 && (
+        <section id="now" aria-labelledby="now-title" className="mb-14 scroll-mt-40">
+          <h2 id="now-title" className="mb-1 text-[clamp(1.4rem,2.2vw,1.9rem)] font-extrabold tracking-[-0.03em]">
+            Happening now and coming up
+          </h2>
+          <p className="mb-5 text-muted-foreground">Programs running this season, and the next events on the calendar.</p>
+          <div className={cn("grid gap-5", current.length + upcoming.length > 1 && "sm:grid-cols-2 lg:grid-cols-3")}>
+            {[...upcoming, ...current].map((e, i, all) => (
+              <BlurFade key={e.id} inView delay={0.04 * i}>
+                <EventCard event={e} status={upcoming.includes(e) ? "soon" : "now"} priority={i < 3} featured={all.length === 1} />
+              </BlurFade>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {byYear.map(([year, list], yi) => {
+        const searching = q.trim().length > 0 || cat !== "all"
+        const yearOpen = searching || (yearsOpen[year] ?? yi === 0)
+        const open = expanded[year] || q.trim().length > 0
+        const shown = open ? list : list.slice(0, PREVIEW)
+        return (
+          <section key={year} id={`year-${year}`} aria-labelledby={`y-${year}`} className="mb-6 scroll-mt-40">
+            <h2 id={`y-${year}`} className="text-[clamp(1.4rem,2.2vw,1.9rem)] font-extrabold tracking-[-0.03em]">
+              <button
+                type="button"
+                aria-expanded={yearOpen}
+                aria-controls={`list-${year}`}
+                onClick={() => setYearsOpen((x) => ({ ...x, [year]: !yearOpen }))}
+                className="flex w-full items-center justify-between gap-3 border-b py-4 text-left"
+              >
+                <span>{year}</span>
+                <span className="inline-flex items-center gap-2 text-[0.9rem] font-semibold tracking-normal text-muted-foreground">
+                  {list.length} event{list.length === 1 ? "" : "s"}
+                  <ChevronDown aria-hidden className={cn("size-5 transition-transform", yearOpen && "rotate-180")} />
+                </span>
+              </button>
+            </h2>
+            {yearOpen && (
+              <div id={`list-${year}`} className="pt-6 pb-8">
+                <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                  {shown.map((e, i) => (
+                    <BlurFade key={e.id} inView delay={Math.min(i, 5) * 0.04}>
+                      <EventCard event={e} priority={yi === 0 && i < 3} />
+                    </BlurFade>
+                  ))}
+                </div>
+                {list.length > PREVIEW && !q.trim() && (
+                  <div className="mt-6 text-center">
+                    <button
+                      type="button"
+                      aria-expanded={open}
+                      onClick={() => setExpanded((x) => ({ ...x, [year]: !open }))}
+                      className="inline-flex min-h-[46px] items-center rounded-xl border bg-white px-5 font-semibold shadow-xs transition-transform hover:-translate-y-px"
+                    >
+                      {open ? `Show fewer ${year} events` : `Show all ${list.length} events from ${year}`}
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+          </section>
+        )
+      })}
+    </div>
+  )
+}
